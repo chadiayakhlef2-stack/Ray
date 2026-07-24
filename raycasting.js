@@ -31,52 +31,181 @@
     ctx: null,
     width: 480,
     height: 360,
-    wallColors: {
-      "1": "#8B4513",
-      "2": "#2E86AB",
-      "3": "#5E548E",
-      "4": "#2A9D8F",
-      "5": "#E76F51",
+    // تخزين الألوان والنسيج لكل خلية
+    cellTextures: {
+      "1": { color: "#8B4513", pattern: null },
+      "2": { color: "#2E86AB", pattern: null },
+      "3": { color: "#5E548E", pattern: null },
+      "4": { color: "#2A9D8F", pattern: null },
+      "5": { color: "#E76F51", pattern: null },
     },
     floorColor: "#555555",
     ceilColor: "#87CEEB",
     lastDistances: [],
+    container: null,
+    useTextures: true, // تفعيل النسيج
   };
 
-  // ---------- إنشاء الكانفاس فوق المسرح ----------
-  function ensureCanvas() {
-    if (state.canvas) return;
+  // ---------- إنشاء حاوية منفصلة للكانفاس ----------
+  function createCanvasContainer() {
+    if (state.container) return state.container;
 
-    const stageWrapper =
-      document.querySelector(".stage-wrapper_stage-wrapper_1G3Rc") ||
-      document.querySelector('[class*="stage-wrapper"]') ||
-      document.body;
+    // إنشاء حاوية منفصلة تماماً
+    const container = document.createElement("div");
+    container.id = "raycasting-container";
+    container.style.position = "fixed";
+    container.style.top = "0";
+    container.style.left = "0";
+    container.style.width = state.width + "px";
+    container.style.height = state.height + "px";
+    container.style.zIndex = "9999";
+    container.style.pointerEvents = "auto";
+    container.style.backgroundColor = "transparent";
+    container.style.border = "2px solid #ccc";
+    container.style.boxSizing = "border-box";
 
+    // إنشاء الكانفاس داخل الحاوية
     const canvas = document.createElement("canvas");
+    canvas.id = "raycasting-canvas";
     canvas.width = state.width;
     canvas.height = state.height;
-    canvas.style.position = "absolute";
-    canvas.style.top = "0px";
-    canvas.style.left = "0px";
-    canvas.style.pointerEvents = "none";
-    canvas.style.zIndex = "300";
+    canvas.style.display = "block";
     canvas.style.width = "100%";
     canvas.style.height = "100%";
 
-    stageWrapper.style.position =
-      stageWrapper.style.position || "relative";
-    stageWrapper.appendChild(canvas);
+    // إضافة أزرار التحكم
+    const controlPanel = document.createElement("div");
+    controlPanel.id = "raycasting-controls";
+    controlPanel.style.position = "absolute";
+    controlPanel.style.bottom = "-35px";
+    controlPanel.style.left = "0";
+    controlPanel.style.display = "flex";
+    controlPanel.style.gap = "5px";
+    controlPanel.style.backgroundColor = "#f0f0f0";
+    controlPanel.style.padding = "5px";
+    controlPanel.style.borderRadius = "3px";
+    controlPanel.style.zIndex = "10000";
+
+    // زر إغلاق
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = "✕ إغلق";
+    closeBtn.style.padding = "5px 10px";
+    closeBtn.style.cursor = "pointer";
+    closeBtn.onclick = () => hideDisplay();
+
+    // زر نقل الشاشة
+    const dragBtn = document.createElement("button");
+    dragBtn.textContent = "☰ انقل";
+    dragBtn.style.padding = "5px 10px";
+    dragBtn.style.cursor = "move";
+
+    // وظيفة السحب
+    let isDragging = false;
+    let offset = { x: 0, y: 0 };
+
+    dragBtn.onmousedown = (e) => {
+      isDragging = true;
+      offset.x = e.clientX - container.offsetLeft;
+      offset.y = e.clientY - container.offsetTop;
+    };
+
+    document.onmousemove = (e) => {
+      if (isDragging) {
+        container.style.left = (e.clientX - offset.x) + "px";
+        container.style.top = (e.clientY - offset.y) + "px";
+      }
+    };
+
+    document.onmouseup = () => {
+      isDragging = false;
+    };
+
+    controlPanel.appendChild(dragBtn);
+    controlPanel.appendChild(closeBtn);
+
+    container.appendChild(canvas);
+    container.appendChild(controlPanel);
+    document.body.appendChild(container);
 
     state.canvas = canvas;
     state.ctx = canvas.getContext("2d");
+    state.container = container;
+
+    return container;
+  }
+
+  function ensureCanvas() {
+    if (state.canvas) return;
+    createCanvasContainer();
   }
 
   function removeCanvas() {
-    if (state.canvas && state.canvas.parentNode) {
-      state.canvas.parentNode.removeChild(state.canvas);
+    if (state.container && state.container.parentNode) {
+      state.container.parentNode.removeChild(state.container);
     }
     state.canvas = null;
     state.ctx = null;
+    state.container = null;
+  }
+
+  // ---------- إنشاء نسيج محدد ----------
+  function generatePattern(cellType, baseColor) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+
+    // رسم اللون الأساسي
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 64, 64);
+
+    // إضافة نمط يختلف حسب نوع الخلية
+    ctx.strokeStyle = shadeColor(baseColor, -30);
+    ctx.lineWidth = 1;
+
+    if (cellType === "1") {
+      // طوب
+      for (let i = 0; i < 64; i += 16) {
+        ctx.strokeRect(i, 0, 16, 32);
+        ctx.strokeRect(i + 8, 32, 16, 32);
+      }
+    } else if (cellType === "2") {
+      // أفقي
+      ctx.beginPath();
+      for (let i = 0; i < 64; i += 8) {
+        ctx.moveTo(0, i);
+        ctx.lineTo(64, i);
+      }
+      ctx.stroke();
+    } else if (cellType === "3") {
+      // نقاط
+      ctx.fillStyle = shadeColor(baseColor, -40);
+      for (let i = 8; i < 64; i += 16) {
+        for (let j = 8; j < 64; j += 16) {
+          ctx.fillRect(i, j, 8, 8);
+        }
+      }
+    } else if (cellType === "4") {
+      // قطري
+      ctx.beginPath();
+      for (let i = -64; i < 128; i += 12) {
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + 64, 64);
+      }
+      ctx.stroke();
+    } else if (cellType === "5") {
+      // شطرنج
+      ctx.fillStyle = shadeColor(baseColor, -25);
+      for (let i = 0; i < 64; i += 16) {
+        for (let j = 0; j < 64; j += 16) {
+          if ((i / 16 + j / 16) % 2 === 0) {
+            ctx.fillRect(i, j, 16, 16);
+          }
+        }
+      }
+    }
+
+    return canvas;
   }
 
   // ---------- منطق الخريطة ----------
@@ -90,7 +219,7 @@
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     if (iy < 0 || iy >= mapHeight() || ix < 0 || ix >= mapWidth()) {
-      return "1"; // خارج الخريطة = جدار
+      return "1";
     }
     return state.map[iy][ix];
   }
@@ -98,7 +227,7 @@
     return cellAt(x, y) !== "0";
   }
 
-  // خوارزمية DDA لإطلاق شعاع واحد وإرجاع المسافة ونوع الجدار وهل الاصطدام أفقي
+  // خوارزمية DDA
   function castRay(rayAngle) {
     const rayDirX = Math.cos(rayAngle);
     const rayDirY = Math.sin(rayAngle);
@@ -192,7 +321,6 @@
         state.playerAngle - state.fov / 2 + (i / numRays) * state.fov;
       const result = castRay(rayAngle);
 
-      // تصحيح تأثير عين السمكة
       const correctedDist =
         result.dist * Math.cos(rayAngle - state.playerAngle);
       state.lastDistances.push(correctedDist);
@@ -200,15 +328,45 @@
       const wallHeight = Math.min(h, h / (correctedDist || 0.0001));
       const drawStart = h / 2 - wallHeight / 2;
 
-      let color = state.wallColors[result.wallType] || "#999999";
-      if (result.side === 1) {
-        color = shadeColor(color, -25); // تظليل الجدران الجانبية
+      let color = state.cellTextures[result.wallType]?.color || "#999999";
+
+      // تطبيق النسيج إذا كان مفعلاً
+      if (state.useTextures) {
+        const textureData = state.cellTextures[result.wallType];
+        if (textureData && textureData.pattern) {
+          const pattern = ctx.createPattern(textureData.pattern, "repeat");
+          ctx.fillStyle = pattern;
+
+          // ضبط الحجم
+          ctx.save();
+          ctx.scale(wallHeight / 64, wallHeight / 64);
+          ctx.fillRect(
+            (i * colWidth) / (wallHeight / 64),
+            (drawStart) / (wallHeight / 64),
+            colWidth + 1,
+            wallHeight
+          );
+          ctx.restore();
+        } else {
+          ctx.fillStyle = color;
+          ctx.fillRect(i * colWidth, drawStart, colWidth + 1, wallHeight);
+        }
+      } else {
+        ctx.fillStyle = color;
+        ctx.fillRect(i * colWidth, drawStart, colWidth + 1, wallHeight);
       }
+
+      // تظليل الجدران الجانبية
+      if (result.side === 1) {
+        ctx.fillStyle = shadeColor(color, -25);
+        ctx.globalAlpha = 0.3;
+        ctx.fillRect(i * colWidth, drawStart, colWidth + 1, wallHeight);
+        ctx.globalAlpha = 1;
+      }
+
       // تعتيم حسب البعد
       const fogFactor = Math.min(1, correctedDist / state.maxDepth);
-      color = shadeColor(color, -fogFactor * 60);
-
-      ctx.fillStyle = color;
+      ctx.fillStyle = "rgba(0, 0, 0, " + (fogFactor * 0.4) + ")";
       ctx.fillRect(i * colWidth, drawStart, colWidth + 1, wallHeight);
     }
   }
@@ -225,6 +383,11 @@
       "#" +
       (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1)
     );
+  }
+
+  // ---------- إخفاء الشاشة ----------
+  function hideDisplay() {
+    removeCanvas();
   }
 
   // ---------- الإكستنشن ----------
@@ -250,7 +413,50 @@
             blockType: Scratch.BlockType.COMMAND,
             text: "إخفِ شاشة الراي كاستنج",
           },
+          {
+            opcode: "repositionDisplay",
+            blockType: Scratch.BlockType.COMMAND,
+            text: "ضع الشاشة عند س: [X] وص: [Y]",
+            arguments: {
+              X: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
+              Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: 0 },
+            },
+          },
           "---",
+          {
+            opcode: "toggleTextures",
+            blockType: Scratch.BlockType.COMMAND,
+            text: "[TOGGLE] النسيج/الأنماط على الجدران",
+            arguments: {
+              TOGGLE: {
+                type: Scratch.ArgumentType.STRING,
+                menu: "toggle_menu",
+                defaultValue: "on",
+              },
+            },
+          },
+          {
+            opcode: "setCellColor",
+            blockType: Scratch.BlockType.COMMAND,
+            text: "اجعل لون الخلية رقم [CELL] هو [COLOR]",
+            arguments: {
+              CELL: { type: Scratch.ArgumentType.STRING, defaultValue: "1" },
+              COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: "#8B4513" },
+            },
+          },
+          {
+            opcode: "setCellTexture",
+            blockType: Scratch.BlockType.COMMAND,
+            text: "اجعل نسيج الخلية [CELL] من نوع [TEXTURE]",
+            arguments: {
+              CELL: { type: Scratch.ArgumentType.STRING, defaultValue: "1" },
+              TEXTURE: {
+                type: Scratch.ArgumentType.STRING,
+                menu: "texture_menu",
+                defaultValue: "brick",
+              },
+            },
+          },
           {
             opcode: "setMap",
             blockType: Scratch.BlockType.COMMAND,
@@ -261,15 +467,6 @@
                 defaultValue:
                   "11111111\n10000001\n10111001\n10100001\n10101101\n10001001\n10011101\n11111111",
               },
-            },
-          },
-          {
-            opcode: "setWallColor",
-            blockType: Scratch.BlockType.COMMAND,
-            text: "اجعل لون الجدار رقم [NUM] هو [COLOR]",
-            arguments: {
-              NUM: { type: Scratch.ArgumentType.STRING, defaultValue: "1" },
-              COLOR: { type: Scratch.ArgumentType.COLOR, defaultValue: "#8B4513" },
             },
           },
           {
@@ -396,6 +593,10 @@
             },
           },
         ],
+        menus: {
+          toggle_menu: ["on", "off"],
+          texture_menu: ["brick", "horizontal", "dots", "diagonal", "chess"],
+        },
       };
     }
 
@@ -404,16 +605,68 @@
       state.width = Math.max(50, Math.round(Scratch.Cast.toNumber(args.W)));
       state.height = Math.max(50, Math.round(Scratch.Cast.toNumber(args.H)));
       removeCanvas();
-      ensureCanvas();
+      createCanvasContainer();
       state.canvas.width = state.width;
       state.canvas.height = state.height;
+      state.container.style.width = state.width + "px";
+      state.container.style.height = state.height + "px";
       render();
     }
+
     hideDisplay() {
-      removeCanvas();
+      hideDisplay();
     }
 
-    // ----- الخريطة والألوان -----
+    repositionDisplay(args) {
+      if (!state.container) return;
+      const x = Math.round(Scratch.Cast.toNumber(args.X));
+      const y = Math.round(Scratch.Cast.toNumber(args.Y));
+      state.container.style.left = x + "px";
+      state.container.style.top = y + "px";
+    }
+
+    // ----- النسيج والألوان -----
+    toggleTextures(args) {
+      const toggle = Scratch.Cast.toString(args.TOGGLE).toLowerCase();
+      state.useTextures = toggle === "on";
+      render();
+    }
+
+    setCellColor(args) {
+      const cellNum = Scratch.Cast.toString(args.CELL);
+      const color = Scratch.Cast.toString(args.COLOR);
+      if (state.cellTextures[cellNum]) {
+        state.cellTextures[cellNum].color = color;
+        state.cellTextures[cellNum].pattern = generatePattern(cellNum, color);
+      }
+      render();
+    }
+
+    setCellTexture(args) {
+      const cellNum = Scratch.Cast.toString(args.CELL);
+      const textureType = Scratch.Cast.toString(args.TEXTURE).toLowerCase();
+
+      const textureMap = {
+        brick: "1",
+        horizontal: "2",
+        dots: "3",
+        diagonal: "4",
+        chess: "5",
+      };
+
+      if (state.cellTextures[cellNum]) {
+        const color = state.cellTextures[cellNum].color;
+        // تحديث النسيج
+        if (textureType === "none") {
+          state.cellTextures[cellNum].pattern = null;
+        } else {
+          // إعادة إنشاء النسيج
+          state.cellTextures[cellNum].pattern = generatePattern(cellNum, color);
+        }
+      }
+      render();
+    }
+
     setMap(args) {
       const raw = Scratch.Cast.toString(args.MAP);
       const lines = raw
@@ -423,34 +676,41 @@
       if (lines.length > 0) {
         state.map = lines;
       }
+      render();
     }
-    setWallColor(args) {
-      const num = Scratch.Cast.toString(args.NUM);
-      state.wallColors[num] = Scratch.Cast.toString(args.COLOR);
-    }
+
     setFloorCeil(args) {
       state.floorColor = Scratch.Cast.toString(args.FLOOR);
       state.ceilColor = Scratch.Cast.toString(args.CEIL);
+      render();
     }
 
     // ----- اللاعب -----
     setPlayerPos(args) {
       state.playerX = Scratch.Cast.toNumber(args.X);
       state.playerY = Scratch.Cast.toNumber(args.Y);
+      render();
     }
+
     setPlayerAngle(args) {
       state.playerAngle = (Scratch.Cast.toNumber(args.ANGLE) * Math.PI) / 180;
+      render();
     }
+
     turnPlayer(args) {
       state.playerAngle += (Scratch.Cast.toNumber(args.DEG) * Math.PI) / 180;
+      render();
     }
+
     moveForward(args) {
       const dist = Scratch.Cast.toNumber(args.DIST);
       const nx = state.playerX + Math.cos(state.playerAngle) * dist;
       const ny = state.playerY + Math.sin(state.playerAngle) * dist;
       if (!isWall(nx, state.playerY)) state.playerX = nx;
       if (!isWall(state.playerX, ny)) state.playerY = ny;
+      render();
     }
+
     moveSideways(args) {
       const dist = Scratch.Cast.toNumber(args.DIST);
       const strafeAngle = state.playerAngle + Math.PI / 2;
@@ -458,7 +718,9 @@
       const ny = state.playerY + Math.sin(strafeAngle) * dist;
       if (!isWall(nx, state.playerY)) state.playerX = nx;
       if (!isWall(state.playerX, ny)) state.playerY = ny;
+      render();
     }
+
     canMoveForward(args) {
       const dist = Scratch.Cast.toNumber(args.DIST);
       const nx = state.playerX + Math.cos(state.playerAngle) * dist;
@@ -470,12 +732,17 @@
     setFov(args) {
       const deg = Scratch.Cast.toNumber(args.FOV);
       state.fov = (Math.max(10, Math.min(150, deg)) * Math.PI) / 180;
+      render();
     }
+
     setRayCount(args) {
       state.numRays = Math.max(20, Math.min(400, Math.round(Scratch.Cast.toNumber(args.N))));
+      render();
     }
+
     setMaxDepth(args) {
       state.maxDepth = Math.max(1, Scratch.Cast.toNumber(args.D));
+      render();
     }
 
     // ----- الرسم -----
@@ -487,17 +754,21 @@
     getPlayerX() {
       return state.playerX;
     }
+
     getPlayerY() {
       return state.playerY;
     }
+
     getPlayerAngle() {
       return (state.playerAngle * 180) / Math.PI;
     }
+
     getDistanceAt(args) {
       const i = Math.round(Scratch.Cast.toNumber(args.I));
       if (i < 0 || i >= state.lastDistances.length) return 0;
       return state.lastDistances[i];
     }
+
     getCellAt(args) {
       const x = Scratch.Cast.toNumber(args.X);
       const y = Scratch.Cast.toNumber(args.Y);
