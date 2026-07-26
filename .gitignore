@@ -1,0 +1,25 @@
+# Build artifacts
+*.bin
+*.o
+*.elf
+*.iso
+
+# Directories
+iso_root/
+build/boot/
+build/kernel/
+
+# Debug files
+*.log
+*.debug
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
