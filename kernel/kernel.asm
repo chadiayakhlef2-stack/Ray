@@ -42,7 +42,7 @@ init_keyboard:
 draw_welcome:
     ; Clear screen (black background)
     mov eax, 0
-    mov ecx, 307200  ; 640*480 pixels
+    mov ecx, 307200
     mov edi, 0xA0000
 .clear_loop:
     mov byte [edi], al
