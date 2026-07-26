@@ -1,8 +1,8 @@
 ; SimpleOS Kernel
 ; Protected mode kernel with basic graphics support
 
-BITS 32
-ORG 0x10000
+[BITS 32]
+[ORG 0x10000]
 
 start:
     mov esp, 0x90000
