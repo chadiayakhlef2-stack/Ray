@@ -42,7 +42,7 @@ switch_to_protected:
     or eax, 0x1
     mov cr0, eax
 
-    jmp 0x08:protected_mode
+    jmp 0x08:0x1000
 
 enable_a20:
     call a20_enable
